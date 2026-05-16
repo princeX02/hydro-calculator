@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HydroCalc — Discharge & Jet Force Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@300;400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070b14; --surface: #0d1525; --panel: #111e35; --border: #1e3355;
+    --accent: #00d4ff; --accent2: #0096b8; --accent-glow: rgba(0,212,255,0.18);
+    --warn: #ff6b35; --success: #00e09e; --text: #d6eeff; --muted: #5580a0;
+    --grid: rgba(0,212,255,0.04);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; min-height: 100vh; overflow-x: hidden; }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+  .app { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
+
+  header { display: flex; flex-direction: column; align-items: center; padding: 36px 0 28px; text-align: center; }
+  .logo-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--accent-glow); border: 1px solid var(--accent); border-radius: 4px;
+    padding: 4px 14px; font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    letter-spacing: 3px; color: var(--accent); text-transform: uppercase; margin-bottom: 16px;
+    animation: pulseGlow 3s ease-in-out infinite;
+  }
+  @keyframes pulseGlow { 0%,100%{box-shadow:0 0 6px var(--accent-glow);}50%{box-shadow:0 0 18px rgba(0,212,255,0.35);} }
+  h1 {
+    font-family: 'Bebas Neue', sans-serif; font-size: clamp(38px,8vw,68px); letter-spacing: 3px; line-height: 1;
+    background: linear-gradient(135deg,#fff 0%,var(--accent) 60%,var(--accent2) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .subtitle { margin-top: 10px; font-size: 13px; color: var(--muted); font-family: 'IBM Plex Mono', monospace; letter-spacing: 1px; }
+
+  .tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px; margin: 24px 0 18px; }
+  .tab-btn {
+    flex: 1; padding: 10px 6px; border: none; border-radius: 6px; background: transparent; color: var(--muted);
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; transition: all .2s;
+  }
+  .tab-btn.active { background: var(--accent); color: #000; font-weight: 600; box-shadow: 0 2px 12px rgba(0,212,255,0.35); }
+  .tab-btn:hover:not(.active) { color: var(--accent); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn .3s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;} }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 20px; margin-bottom: 16px; position: relative; overflow: hidden;
+    animation: slideUp .4s ease both;
+  }
+  .panel:nth-child(2){animation-delay:.07s;}.panel:nth-child(3){animation-delay:.14s;}
+  @keyframes slideUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:none;}}
+  .panel::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,var(--accent),transparent); }
+  .panel-title { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--accent); margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .panel-title .dot { width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 6px var(--accent); }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media(max-width:520px){.form-grid{grid-template-columns:1fr;}}
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size:11px; font-family:'IBM Plex Mono',monospace; color:var(--muted); letter-spacing:1px; text-transform:uppercase; }
+  input[type=number], select {
+    background:var(--surface); border:1px solid var(--border); color:var(--text);
+    font-family:'IBM Plex Mono',monospace; font-size:14px; padding:10px 12px; border-radius:6px; outline:none; transition:border-color .2s,box-shadow .2s;
+    -moz-appearance:textfield;
+  }
+  input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;}
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow);}
+  select option{background:var(--surface);}
+
+  .upload-zone {
+    border: 2px dashed var(--border); border-radius: 10px; padding: 36px 20px;
+    text-align: center; cursor: pointer; transition: border-color .2s, background .2s;
+    background: var(--surface); position: relative;
+  }
+  .upload-zone:hover,.upload-zone.dragover{border-color:var(--accent);background:var(--accent-glow);}
+  .upload-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+  .upload-icon{font-size:44px;margin-bottom:12px;}
+  .upload-title{font-family:'IBM Plex Mono',monospace;font-size:14px;color:var(--accent);font-weight:600;margin-bottom:8px;}
+  .upload-sub{font-size:12px;color:var(--muted);line-height:1.8;}
+  .upload-badge{display:inline-block;background:var(--accent-glow);border:1px solid rgba(0,212,255,0.3);border-radius:4px;padding:2px 8px;font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--accent);margin-top:8px;}
+
+  .measure-wrap{border-radius:8px;overflow:hidden;border:1px solid var(--border);background:#000;}
+  #touchCanvas{display:block;width:100%;cursor:crosshair;touch-action:none;}
+  .touch-instructions{text-align:center;padding:10px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);background:var(--surface);border-top:1px solid var(--border);}
+
+  .step-badges{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+  .step-badge{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;font-family:'IBM Plex Mono',monospace;font-size:11px;border:1px solid var(--border);color:var(--muted);transition:all .2s;}
+  .step-badge.active{border-color:var(--accent);color:var(--accent);background:var(--accent-glow);}
+  .step-badge.done{border-color:var(--success);color:var(--success);background:rgba(0,224,158,0.07);}
+  .step-num{width:18px;height:18px;border-radius:50%;background:var(--border);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;}
+  .step-badge.active .step-num{background:var(--accent);color:#000;}
+  .step-badge.done .step-num{background:var(--success);color:#000;}
+
+  .meas-result{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:12px 16px;margin-top:12px;}
+  .meas-label{color:var(--muted);font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;}
+  .meas-val{color:var(--accent);font-weight:700;font-size:24px;font-family:'Bebas Neue',sans-serif;}
+
+  .btn{display:inline-flex;align-items:center;gap:8px;cursor:pointer;border-radius:6px;font-family:'IBM Plex Mono',monospace;font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:10px 18px;border:none;transition:all .2s;}
+  .btn-primary{background:var(--accent);color:#000;font-weight:600;box-shadow:0 0 16px rgba(0,212,255,0.3);}
+  .btn-primary:hover{background:#33ddff;box-shadow:0 0 24px rgba(0,212,255,0.5);}
+  .btn-outline{background:transparent;color:var(--accent);border:1px solid var(--accent);}
+  .btn-outline:hover{background:var(--accent-glow);}
+  .btn-warn{background:transparent;color:var(--warn);border:1px solid var(--warn);}
+  .btn-warn:hover{background:rgba(255,107,53,0.1);}
+  .btn-success{background:var(--success);color:#000;font-weight:600;}
+  .btn-success:hover{background:#33edb5;}
+  .btn:disabled{opacity:.35;cursor:not-allowed;}
+
+  .results-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;}
+  .result-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;position:relative;transition:border-color .2s,transform .2s;}
+  .result-card:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .result-card.highlight{border-color:var(--accent);background:var(--panel);}
+  .result-card.highlight::before{content:'';position:absolute;inset:0;border-radius:8px;background:var(--accent-glow);z-index:0;}
+  .result-card>*{position:relative;z-index:1;}
+  .rc-label{font-size:10px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);}
+  .rc-value{font-family:'Bebas Neue',sans-serif;font-size:30px;color:var(--accent);line-height:1.1;margin:4px 0 2px;}
+  .rc-unit{font-size:11px;color:var(--muted);font-family:'IBM Plex Mono',monospace;}
+  .result-card.highlight .rc-value{color:#fff;}
+
+  .formula-box{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;padding:14px 16px;margin-top:14px;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted);line-height:1.9;}
+  .formula-box strong{color:var(--accent);}
+
+  .status-bar{display:flex;align-items:center;gap:10px;font-family:'IBM Plex Mono',monospace;font-size:11px;padding:8px 14px;border-radius:6px;margin-top:10px;}
+  .status-bar.info{background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.2);color:var(--accent);}
+  .status-bar.error{background:rgba(255,107,53,0.08);border:1px solid rgba(255,107,53,0.25);color:var(--warn);}
+  .status-bar.success{background:rgba(0,224,158,0.07);border:1px solid rgba(0,224,158,0.25);color:var(--success);}
+
+  .divider{height:1px;background:var(--border);margin:18px 0;}
+  .cam-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+
+  .howto{background:rgba(0,212,255,0.04);border:1px solid rgba(0,212,255,0.15);border-radius:8px;padding:14px 16px;margin-bottom:16px;font-size:13px;color:var(--muted);line-height:1.9;}
+  .howto ol{padding-left:20px;}
+  .howto li{margin-bottom:4px;}
+  .howto strong{color:var(--text);}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="logo-badge">⬡ HydroCalc v2.1</div>
+    <h1>DISCHARGE &amp; JET FORCE</h1>
+    <p class="subtitle">Photo-Based Hydraulic Analyzer · Real-Time Computation</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('camera',this)">📷 Photo Measure</button>
+    <button class="tab-btn" onclick="switchTab('discharge',this)">💧 Discharge</button>
+    <button class="tab-btn" onclick="switchTab('jetforce',this)">💥 Jet Force</button>
+    <button class="tab-btn" onclick="switchTab('about',this)">ℹ️ Formulas</button>
+  </div>
+
+  <!-- ===== CAMERA TAB ===== -->
+  <div id="tab-camera" class="tab-panel active">
+
+    <div class="howto">
+      <strong>How to measure using your phone camera:</strong>
+      <ol>
+        <li>Place a <strong>known reference</strong> (ruler, A4 paper = 29.7 cm, coin) next to the pipe or channel.</li>
+        <li>On <strong>mobile</strong> — tap the button below to open your camera and take a photo.<br>On <strong>desktop</strong> — upload an existing image file.</li>
+        <li>Tap <strong style="color:var(--accent)">R1 → R2</strong> on the reference, then <strong style="color:var(--warn)">T1 → T2</strong> on the target.</li>
+        <li>Tap <strong>"Use This Value"</strong> to auto-fill the Discharge or Jet Force calculator.</li>
+      </ol>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Take / Upload Photo</div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+        <!-- Mobile: capture from camera -->
+        <label class="btn btn-primary" style="position:relative;overflow:hidden;">
+          📷 Take Photo (Mobile)
+          <input type="file" accept="image/*" capture="environment" onchange="loadImage(event)" style="position:absolute;inset:0;opacity:0;cursor:pointer;">
+        </label>
+        <!-- Desktop / choose file -->
+        <label class="btn btn-outline" style="position:relative;overflow:hidden;">
+          🖼 Choose from Gallery
+          <input type="file" accept="image/*" onchange="loadImage(event)" style="position:absolute;inset:0;opacity:0;cursor:pointer;">
+        </label>
+      </div>
+
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" accept="image/*" onchange="loadImage(event)" id="fileInput">
+        <div class="upload-icon">📂</div>
+        <div class="upload-title">Or drag &amp; drop a photo here</div>
+        <div class="upload-sub">JPG · PNG · HEIC · WEBP</div>
+        <div class="upload-badge">No camera permission required</div>
+      </div>
+
+      <div id="camStatus" class="status-bar info" style="margin-top:12px">
+        Take a photo or upload an image to begin measurement.
+      </div>
+    </div>
+
+    <!-- Measure panel shown after image loaded -->
+    <div class="panel" id="measurePanel" style="display:none">
+      <div class="panel-title"><span class="dot"></span>Tap-to-Measure</div>
+
+      <div class="step-badges">
+        <div class="step-badge active" id="step1badge"><span class="step-num">1</span> Tap Reference (R1 → R2)</div>
+        <div class="step-badge" id="step2badge"><span class="step-num">2</span> Tap Target (T1 → T2)</div>
+        <div class="step-badge" id="step3badge"><span class="step-num">3</span> Result Ready</div>
+      </div>
+
+      <div class="form-grid" style="margin-bottom:14px">
+        <div class="form-group">
+          <label>Reference Object Size (cm)</label>
+          <input type="number" id="refSize" value="29.7" step="0.1">
+        </div>
+        <div class="form-group">
+          <label>I am measuring…</label>
+          <select id="measureTarget">
+            <option value="diameter">Pipe / Nozzle Diameter</option>
+            <option value="width">Channel Width</option>
+            <option value="depth">Water Depth / SSD</option>
+            <option value="length">Jet Length</option>
+            <option value="custom">Custom Length</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="measure-wrap">
+        <canvas id="touchCanvas"></canvas>
+      </div>
+      <div class="touch-instructions" id="touchInstr">
+        Step 1 — Tap <strong style="color:var(--accent)">R1</strong> then <strong style="color:var(--accent)">R2</strong> at both ends of your REFERENCE object
+      </div>
+
+      <div id="measureOutput" style="display:none">
+        <div class="meas-result">
+          <div>
+            <div class="meas-label" id="moLabel">Measured</div>
+            <div class="meas-val" id="moVal">—</div>
+          </div>
+          <div id="moUnit" style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted)">cm</div>
+        </div>
+      </div>
+
+      <div class="cam-controls">
+        <button class="btn btn-success" id="btnUseResult" onclick="useMeasuredValue()" disabled>✓ Use This Value</button>
+        <button class="btn btn-outline" onclick="clearPoints()">↺ Re-Measure</button>
+        <button class="btn btn-warn" onclick="resetAll()">✗ Clear Image</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Saved Measurements</div>
+      <div id="savedMeasList" style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted);line-height:2.2">
+        No measurements saved yet.
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ===== DISCHARGE TAB ===== -->
+  <div id="tab-discharge" class="tab-panel">
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Discharge Method</div>
+      <div class="form-group">
+        <label>Calculation Method</label>
+        <select id="disMethod" onchange="updateDischargeUI()">
+          <option value="circular">Circular Pipe (full flow)</option>
+          <option value="velocity">Velocity × Area (any section)</option>
+          <option value="rectangular">Rectangular Notch / Channel</option>
+          <option value="triangular">Triangular V-Notch</option>
+          <option value="orifice">Orifice / Nozzle</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Input Parameters</div>
+      <div class="form-grid" id="disInputGrid"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Results</div>
+      <div class="results-grid">
+        <div class="result-card highlight">
+          <div class="rc-label">Discharge Q</div>
+          <div class="rc-value" id="r-Q">—</div>
+          <div class="rc-unit">m³/s</div>
+        </div>
+        <div class="result-card">
+          <div class="rc-label">Flow Area A</div>
+          <div class="rc-value" id="r-A" style="font-size:22px">—</div>
+          <div class="rc-unit">m²</div>
+        </div>
+        <div class="result-card">
+          <div class="rc-label">Velocity V</div>
+          <div class="rc-value" id="r-V" style="font-size:22px">—</div>
+          <div class="rc-unit">m/s</div>
+        </div>
+        <div class="result-card">
+          <div class="rc-label">Q in L/s</div>
+          <div class="rc-value" id="r-Qls" style="font-size:22px">—</div>
+          <div class="rc-unit">L/s</div>
+        </div>
+      </div>
+      <div id="disFormula" class="formula-box"></div>
+      <button class="btn btn-primary" style="margin-top:16px;width:100%" onclick="calcDischarge()">⚡ Calculate Discharge</button>
+    </div>
+  </div>
+
+  <!-- ===== JET FORCE TAB ===== -->
+  <div id="tab-jetforce" class="tab-panel">
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Jet Type</div>
+      <div class="form-group">
+        <label>Impact Surface / Geometry</label>
+        <select id="jetType" onchange="updateJetUI()">
+          <option value="flat">Flat Plate (Normal Impact)</option>
+          <option value="flat_angle">Flat Plate (Inclined)</option>
+          <option value="curved">Curved / Semi-circular Vane</option>
+          <option value="moving_flat">Moving Flat Plate</option>
+          <option value="series_vanes">Series of Curved Vanes</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Jet Parameters</div>
+      <div class="form-grid" id="jetInputGrid"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Force Results</div>
+      <div class="results-grid">
+        <div class="result-card highlight">
+          <div class="rc-label">Force Fx</div>
+          <div class="rc-value" id="j-Fx">—</div>
+          <div class="rc-unit">N</div>
+        </div>
+        <div class="result-card">
+          <div class="rc-label">Force Fy</div>
+          <div class="rc-value" id="j-Fy" style="font-size:22px">—</div>
+          <div class="rc-unit">N</div>
+        </div>
+        <div class="result-card">
+          <div class="rc-label">Resultant F</div>
+          <div class="rc-value" id="j-Fr" style="font-size:22px">—</div>
+          <div class="rc-unit">N</div>
+        </div>
+        <div class="result-card">
+          <div class="rc-label">Work / Power</div>
+          <div class="rc-value" id="j-W" style="font-size:22px">—</div>
+          <div class="rc-unit">W</div>
+        </div>
+      </div>
+      <div id="jetFormula" class="formula-box"></div>
+      <button class="btn btn-primary" style="margin-top:16px;width:100%" onclick="calcJetForce()">⚡ Calculate Jet Force</button>
+    </div>
+  </div>
+
+  <!-- ===== ABOUT TAB ===== -->
+  <div id="tab-about" class="tab-panel">
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Discharge Formulas</div>
+      <div class="formula-box" style="font-size:13px;line-height:2.2">
+        <strong>Circular Pipe (full):</strong> Q = (π/4)·D²·V<br>
+        <strong>Velocity × Area:</strong> Q = A·V<br>
+        <strong>Rectangular Notch:</strong> Q = Cd·(2/3)·L·√(2g)·H^(3/2)<br>
+        <strong>Triangular V-notch:</strong> Q = (8/15)·Cd·tan(θ/2)·√(2g)·H^(5/2)<br>
+        <strong>Orifice:</strong> Q = Cd·(π/4)·D²·√(2gH)<br>
+        <div class="divider"></div>
+        D = Diameter (m) · V = Velocity (m/s) · A = Area (m²)<br>
+        L = Width (m) · H = Head (m) · g = 9.81 m/s² · Cd = discharge coeff
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Jet Force Formulas</div>
+      <div class="formula-box" style="font-size:13px;line-height:2.2">
+        <strong>Flat Plate (normal):</strong> F = ρ·A·V²<br>
+        <strong>Flat Plate (inclined θ):</strong> F = ρ·A·V²·sin²θ<br>
+        <strong>Curved Vane (β):</strong> Fx = ρAV²(1−cosβ),  Fy = ρAV²sinβ<br>
+        <strong>Moving Flat Plate:</strong> F = ρ·A·(V−u)²,  P = F·u<br>
+        <strong>Series of Vanes:</strong> F = ρ·A·V·(V−u)·(1−cosβ),  P = F·u<br>
+        <div class="divider"></div>
+        ρ = 1000 kg/m³ · u = vane speed · β = deflection angle
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span>Pixel-Ratio Measurement</div>
+      <div class="formula-box" style="font-size:13px;line-height:2.2;color:var(--text)">
+        <strong style="color:var(--accent)">Real Size = (Target pixels ÷ Reference pixels) × Reference size</strong><br><br>
+        Example: A4 short edge = 21 cm → spans 420 px on photo<br>
+        Pipe diameter spans 84 px → Real = (84 ÷ 420) × 21 = <strong style="color:var(--accent)">4.2 cm</strong>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===== STATE =====
+let imgEl = null, canvasW = 0, canvasH = 0;
+let refPts = [], tgtPts = [], measCm = null;
+const saved = [];
+
+// ===== TABS =====
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  if(btn) btn.classList.add('active');
+  if(name==='discharge') updateDischargeUI();
+  if(name==='jetforce') updateJetUI();
+}
+
+// ===== LOAD IMAGE =====
+function loadImage(e) {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      imgEl = img;
+      const tc = document.getElementById('touchCanvas');
+      const maxW = Math.min(860, (window.innerWidth || 800) - 48);
+      const scale = Math.min(1, maxW / img.width);
+      canvasW = Math.round(img.width * scale);
+      canvasH = Math.round(img.height * scale);
+      tc.width = canvasW; tc.height = canvasH;
+      refPts=[]; tgtPts=[]; measCm=null;
+      drawCanvas();
+      document.getElementById('measurePanel').style.display='block';
+      document.getElementById('measureOutput').style.display='none';
+      document.getElementById('btnUseResult').disabled=true;
+      setStatus('success','✓ Photo loaded! Tap two points on your REFERENCE object (R1 → R2).');
+      updateSteps();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ===== CANVAS INTERACTIONS =====
+const tc = document.getElementById('touchCanvas');
+tc.addEventListener('click', e=>{
+  if(!imgEl) return;
+  const r = tc.getBoundingClientRect();
+  tap((e.clientX-r.left)*(canvasW/r.width),(e.clientY-r.top)*(canvasH/r.height));
+});
+tc.addEventListener('touchend', e=>{
+  e.preventDefault();
+  if(!imgEl) return;
+  const t=e.changedTouches[0], r=tc.getBoundingClientRect();
+  tap((t.clientX-r.left)*(canvasW/r.width),(t.clientY-r.top)*(canvasH/r.height));
+},{passive:false});
+
+function tap(x,y){
+  if(refPts.length<2){ refPts.push({x,y}); }
+  else if(tgtPts.length<2){ tgtPts.push({x,y}); if(tgtPts.length===2) computeMeas(); }
+  drawCanvas(); updateSteps();
+}
+
+function drawCanvas(){
+  const ctx=tc.getContext('2d');
+  ctx.clearRect(0,0,canvasW,canvasH);
+  if(imgEl) ctx.drawImage(imgEl,0,0,canvasW,canvasH);
+  refPts.forEach((p,i)=>drawPt(ctx,p,'#00d4ff','R'+(i+1)));
+  if(refPts.length===2){
+    drawLine(ctx,refPts[0],refPts[1],'#00d4ff');
+    drawLbl(ctx,(refPts[0].x+refPts[1].x)/2,(refPts[0].y+refPts[1].y)/2-14,`REF ${dst(refPts[0],refPts[1]).toFixed(0)}px`,'#00d4ff');
+  }
+  tgtPts.forEach((p,i)=>drawPt(ctx,p,'#ff6b35','T'+(i+1)));
+  if(tgtPts.length===2){
+    drawLine(ctx,tgtPts[0],tgtPts[1],'#ff6b35');
+    drawLbl(ctx,(tgtPts[0].x+tgtPts[1].x)/2,(tgtPts[0].y+tgtPts[1].y)/2-14,`TARGET ${dst(tgtPts[0],tgtPts[1]).toFixed(0)}px`,'#ff6b35');
+  }
+}
+
+function drawPt(ctx,p,c,lbl){
+  ctx.beginPath(); ctx.arc(p.x,p.y,8,0,Math.PI*2);
+  ctx.fillStyle=c+'bb'; ctx.fill();
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+  ctx.font='bold 13px "IBM Plex Mono",monospace';
+  ctx.shadowColor='#000'; ctx.shadowBlur=4;
+  ctx.fillStyle='#fff'; ctx.fillText(lbl,p.x+11,p.y-7);
+  ctx.shadowBlur=0;
+}
+function drawLine(ctx,a,b,c){
+  ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
+  ctx.strokeStyle=c; ctx.lineWidth=2.5; ctx.setLineDash([7,4]); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawLbl(ctx,x,y,txt,c){
+  ctx.font='11px "IBM Plex Mono",monospace';
+  const w=ctx.measureText(txt).width;
+  ctx.fillStyle='rgba(0,0,0,0.7)'; ctx.fillRect(x-w/2-5,y-14,w+10,18);
+  ctx.fillStyle=c; ctx.fillText(txt,x-w/2,y);
+}
+function dst(a,b){ return Math.sqrt((b.x-a.x)**2+(b.y-a.y)**2); }
+
+function computeMeas(){
+  const refPx=dst(refPts[0],refPts[1]), tgtPx=dst(tgtPts[0],tgtPts[1]);
+  const refCm=parseFloat(document.getElementById('refSize').value)||29.7;
+  measCm=(tgtPx/refPx)*refCm;
+  const labels={diameter:'Pipe Diameter',width:'Channel Width',depth:'Water Depth (SSD)',length:'Jet Length',custom:'Length'};
+  const tgt=document.getElementById('measureTarget').value;
+  document.getElementById('moLabel').textContent=labels[tgt]||'Measured';
+  document.getElementById('moVal').textContent=measCm.toFixed(2);
+  document.getElementById('moUnit').textContent=`cm  =  ${(measCm/100).toFixed(5)} m`;
+  document.getElementById('measureOutput').style.display='flex';
+  document.getElementById('btnUseResult').disabled=false;
+  setStatus('success',`✓ Measured: ${measCm.toFixed(2)} cm — tap "Use This Value" to apply`);
+}
+
+function updateSteps(){
+  const s1=document.getElementById('step1badge');
+  const s2=document.getElementById('step2badge');
+  const s3=document.getElementById('step3badge');
+  s1.className='step-badge'+(refPts.length<2?' active':' done');
+  s2.className='step-badge'+(refPts.length===2&&tgtPts.length<2?' active':tgtPts.length>=2?' done':'');
+  s3.className='step-badge'+(measCm!==null?' done':tgtPts.length>=2?' active':'');
+  if(refPts.length<2) document.getElementById('touchInstr').innerHTML='Step 1 — Tap <strong style="color:var(--accent)">R1</strong> then <strong style="color:var(--accent)">R2</strong> at both ends of your REFERENCE object';
+  else if(tgtPts.length<2) document.getElementById('touchInstr').innerHTML='Step 2 — Tap <strong style="color:var(--warn)">T1</strong> then <strong style="color:var(--warn)">T2</strong> at both ends of the target (pipe/channel/feature)';
+  else document.getElementById('touchInstr').innerHTML=`<strong style="color:var(--success)">✓ Measured ${measCm?measCm.toFixed(2):'—'} cm</strong> — tap "Use This Value" or Re-Measure`;
+}
+
+function clearPoints(){
+  refPts=[]; tgtPts=[]; measCm=null;
+  document.getElementById('measureOutput').style.display='none';
+  document.getElementById('btnUseResult').disabled=true;
+  drawCanvas(); updateSteps();
+  setStatus('info','Points cleared — tap the reference first.');
+}
+function resetAll(){
+  imgEl=null; refPts=[]; tgtPts=[]; measCm=null;
+  document.getElementById('measurePanel').style.display='none';
+  setStatus('info','Take a photo or upload an image to begin measurement.');
+}
+function setStatus(type,msg){
+  const el=document.getElementById('camStatus');
+  el.className='status-bar '+type; el.textContent=msg;
+}
+function useMeasuredValue(){
+  if(measCm===null) return;
+  const valM=(measCm/100).toFixed(5);
+  const tgt=document.getElementById('measureTarget').value;
+  const map={diameter:['dis-diameter','jet-diameter'],width:['dis-b'],depth:['dis-H','dis-head'],length:[],custom:[]};
+  let applied=[];
+  (map[tgt]||[]).forEach(id=>{const el=document.getElementById(id);if(el){el.value=valM;applied.push(id);}});
+  saved.unshift({tgt,cm:measCm.toFixed(2),m:valM,ts:new Date().toLocaleTimeString()});
+  document.getElementById('savedMeasList').innerHTML=saved.map(s=>
+    `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+      <span style="color:var(--accent)">${s.tgt}</span>
+      <span>${s.cm} cm = ${s.m} m</span>
+      <span style="color:var(--muted);font-size:10px">${s.ts}</span>
+    </div>`
+  ).join('');
+  setStatus('success',`✓ ${valM} m saved${applied.length?' and applied to calculator':''}. Switch to Discharge / Jet Force tab.`);
+}
+
+// drag and drop
+const uz=document.getElementById('uploadZone');
+uz.addEventListener('dragover',e=>{e.preventDefault();uz.classList.add('dragover');});
+uz.addEventListener('dragleave',()=>uz.classList.remove('dragover'));
+uz.addEventListener('drop',e=>{
+  e.preventDefault(); uz.classList.remove('dragover');
+  const f=e.dataTransfer.files[0];
+  if(f&&f.type.startsWith('image/')) loadImage({target:{files:[f]}});
+});
+
+// ===== DISCHARGE =====
+const disDefs={
+  circular:[{id:'dis-diameter',label:'Pipe Diameter D (m)',val:'0.05'},{id:'dis-velocity',label:'Mean Velocity V (m/s)',val:'2.0'}],
+  velocity:[{id:'dis-area',label:'Cross-section Area A (m²)',val:'0.005'},{id:'dis-velocity',label:'Velocity V (m/s)',val:'2.0'}],
+  rectangular:[{id:'dis-b',label:'Notch Width L (m)',val:'0.3'},{id:'dis-H',label:'Head H (m)',val:'0.1'},{id:'dis-cd',label:'Coeff Cd',val:'0.62'}],
+  triangular:[{id:'dis-theta',label:'Notch Angle θ (°)',val:'90'},{id:'dis-H',label:'Head H (m)',val:'0.15'},{id:'dis-cd',label:'Coeff Cd',val:'0.61'}],
+  orifice:[{id:'dis-diameter',label:'Orifice Diameter D (m)',val:'0.025'},{id:'dis-head',label:'Head H (m)',val:'1.5'},{id:'dis-cd',label:'Coeff Cd',val:'0.61'}],
+};
+const disFml={
+  circular:'<strong>Q = (π/4) · D² · V</strong>',
+  velocity:'<strong>Q = A · V</strong>',
+  rectangular:'<strong>Q = Cd · (2/3) · L · √(2g) · H^(3/2)</strong>',
+  triangular:'<strong>Q = (8/15) · Cd · tan(θ/2) · √(2g) · H^(5/2)</strong>',
+  orifice:'<strong>Q = Cd · (π/4)·D² · √(2gH)</strong>',
+};
+function updateDischargeUI(){
+  const m=document.getElementById('disMethod').value;
+  document.getElementById('disInputGrid').innerHTML=disDefs[m].map(i=>
+    `<div class="form-group"><label>${i.label}</label><input type="number" id="${i.id}" value="${i.val}" step="any"></div>`
+  ).join('');
+  document.getElementById('disFormula').innerHTML='📐 '+disFml[m];
+}
+function gv(id){return parseFloat(document.getElementById(id)?.value)||0;}
+function calcDischarge(){
+  const m=document.getElementById('disMethod').value, G=9.81;
+  let Q=0,A=0,V=0;
+  if(m==='circular'){const D=gv('dis-diameter'),v=gv('dis-velocity');A=Math.PI/4*D**2;V=v;Q=A*V;}
+  else if(m==='velocity'){A=gv('dis-area');V=gv('dis-velocity');Q=A*V;}
+  else if(m==='rectangular'){const L=gv('dis-b'),H=gv('dis-H'),Cd=gv('dis-cd')||0.62;Q=Cd*(2/3)*L*Math.sqrt(2*G)*H**1.5;A=L*H;V=A>0?Q/A:0;}
+  else if(m==='triangular'){const th=gv('dis-theta')*Math.PI/180,H=gv('dis-H'),Cd=gv('dis-cd')||0.61;Q=(8/15)*Cd*Math.tan(th/2)*Math.sqrt(2*G)*H**2.5;A=Math.tan(th/2)*H**2;V=A>0?Q/A:0;}
+  else if(m==='orifice'){const D=gv('dis-diameter'),H=gv('dis-head'),Cd=gv('dis-cd')||0.61;A=Math.PI/4*D**2;V=Cd*Math.sqrt(2*G*H);Q=Cd*A*Math.sqrt(2*G*H);}
+  document.getElementById('r-Q').textContent=Q.toExponential(3);
+  document.getElementById('r-A').textContent=A.toExponential(3);
+  document.getElementById('r-V').textContent=V.toFixed(4);
+  document.getElementById('r-Qls').textContent=(Q*1000).toFixed(4);
+}
+
+// ===== JET FORCE =====
+const jetDefs={
+  flat:[{id:'jet-diameter',label:'Nozzle Diameter d (m)',val:'0.025'},{id:'jet-velocity',label:'Jet Velocity V (m/s)',val:'10'}],
+  flat_angle:[{id:'jet-diameter',label:'Nozzle Diameter d (m)',val:'0.025'},{id:'jet-velocity',label:'Jet Velocity V (m/s)',val:'10'},{id:'jet-angle',label:'Inclination θ (°)',val:'30'}],
+  curved:[{id:'jet-diameter',label:'Nozzle Diameter d (m)',val:'0.025'},{id:'jet-velocity',label:'Jet Velocity V (m/s)',val:'10'},{id:'jet-beta',label:'Deflection Angle β (°)',val:'180'}],
+  moving_flat:[{id:'jet-diameter',label:'Nozzle Diameter d (m)',val:'0.025'},{id:'jet-velocity',label:'Jet Velocity V (m/s)',val:'10'},{id:'jet-u',label:'Plate Velocity u (m/s)',val:'4'}],
+  series_vanes:[{id:'jet-diameter',label:'Nozzle Diameter d (m)',val:'0.025'},{id:'jet-velocity',label:'Jet Velocity V (m/s)',val:'10'},{id:'jet-u',label:'Vane Velocity u (m/s)',val:'4'},{id:'jet-beta',label:'Exit Angle β (°)',val:'165'}],
+};
+const jetFml={
+  flat:'<strong>F = ρ·A·V²</strong>  (ρ=1000 kg/m³)',
+  flat_angle:'<strong>F = ρ·A·V²·sin²θ</strong>',
+  curved:'<strong>Fx = ρ·A·V²·(1−cosβ),  Fy = ρ·A·V²·sinβ</strong>',
+  moving_flat:'<strong>F = ρ·A·(V−u)²,  Power = F·u</strong>',
+  series_vanes:'<strong>F = ρ·A·V·(V−u)·(1−cosβ),  Power = F·u</strong>',
+};
+function updateJetUI(){
+  const t=document.getElementById('jetType').value;
+  document.getElementById('jetInputGrid').innerHTML=jetDefs[t].map(i=>
+    `<div class="form-group"><label>${i.label}</label><input type="number" id="${i.id}" value="${i.val}" step="any"></div>`
+  ).join('');
+  document.getElementById('jetFormula').innerHTML='📐 '+jetFml[t];
+}
+function calcJetForce(){
+  const t=document.getElementById('jetType').value, rho=1000;
+  const D=gv('jet-diameter'),V=gv('jet-velocity');
+  const A=Math.PI/4*D**2,Q=A*V;
+  let Fx=0,Fy=0,Fr=0,W=0;
+  if(t==='flat'){Fx=rho*A*V**2;Fr=Fx;}
+  else if(t==='flat_angle'){const th=gv('jet-angle')*Math.PI/180;Fx=rho*A*V**2*Math.sin(th)**2;Fy=rho*A*V**2*Math.sin(th)*Math.cos(th);Fr=Math.sqrt(Fx**2+Fy**2);}
+  else if(t==='curved'){const b=gv('jet-beta')*Math.PI/180;Fx=rho*Q*V*(1-Math.cos(b));Fy=rho*Q*V*Math.sin(b);Fr=Math.sqrt(Fx**2+Fy**2);}
+  else if(t==='moving_flat'){const u=gv('jet-u');Fx=rho*A*(V-u)**2;Fr=Fx;W=Fx*u;}
+  else if(t==='series_vanes'){const u=gv('jet-u'),b=gv('jet-beta')*Math.PI/180;Fx=rho*A*V*(V-u)*(1-Math.cos(b));Fy=rho*A*V*(V-u)*Math.sin(b);Fr=Math.sqrt(Fx**2+Fy**2);W=Fx*u;}
+  document.getElementById('j-Fx').textContent=Fx.toFixed(2);
+  document.getElementById('j-Fy').textContent=Fy.toFixed(2);
+  document.getElementById('j-Fr').textContent=Fr.toFixed(2);
+  document.getElementById('j-W').textContent=W.toFixed(2);
+}
+
+// init
+updateDischargeUI(); updateJetUI();
+</script>
+</body>
+</html>
